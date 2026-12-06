@@ -54,9 +54,35 @@ h2{font-size:18px;margin:24px 0 8px}
 .stars b{color:#f59e0b;font-weight:400}
 .mast{font-size:13px;color:var(--sub);margin:-4px 0 8px}
 #nextBtn{display:none;margin-top:14px}
+/* 成績頁 */
+.rhead{background:var(--pri);color:#fff;margin:-16px -16px 0;padding:18px 16px 120px;text-align:center}
+.rname{font-size:14px;opacity:.85}
+.rtime{font-size:20px;font-weight:700;margin-top:4px}
+.rcard{background:var(--card);border-radius:18px;margin:0 0 10px;padding:76px 20px 18px;box-shadow:0 4px 14px rgba(0,0,0,.08);position:relative;margin-top:-50px}
+.ring{position:absolute;left:50%;top:-60px;transform:translateX(-50%);width:120px;height:120px;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.12);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring small{color:var(--sub);font-weight:700;font-size:14px}
+.ring b{font-size:44px;line-height:1;color:var(--pri)}
+.ring em{position:absolute;right:16px;top:44px;font-style:normal;color:var(--sub);font-weight:700}
+.cheer{text-align:center;font-size:20px;font-weight:700;color:#4b5563;margin:4px 0 10px}
+.rrow{display:flex;align-items:flex-end;gap:12px;margin:10px 0}
+.ri{width:28px;text-align:center;font-size:22px;font-weight:700;line-height:1.2}
+.ri.o{color:#38a3d8} .ri.x{color:var(--ng)} .ri.s{color:#f59e0b}
+.rb{flex:1}
+.rn{text-align:right;color:var(--sub);font-weight:700}
+.rt{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.rt i{display:block;height:100%}
+.rt i.o{background:#38a3d8} .rt i.x{background:var(--ng)} .rt i.s{background:#f5c451}
+.rx{width:40px;color:#f59e0b;font-weight:800}
 /* 平板：滿版、字放大 */
 @media (min-width:700px){
   #nextBtn{display:block}
+  .rhead{margin:-20px -28px 0;padding:26px 28px 150px}
+  .rname{font-size:20px} .rtime{font-size:30px}
+  .rcard{max-width:760px;margin:-60px auto 14px;padding:116px 40px 28px}
+  .ring{width:170px;height:170px;top:-70px}
+  .ring small{font-size:20px} .ring b{font-size:64px} .ring em{right:22px;top:62px;font-size:24px}
+  .cheer{font-size:28px}
+  .ri{width:40px;font-size:32px} .rt{height:14px} .rx{width:60px;font-size:28px}
   .foot.ans{display:none !important}
   body{font-size:24px}
   .wrap{max-width:none;padding:20px 28px 150px}
@@ -143,6 +169,7 @@ function begin(id, name, subj, list){
   } else {
     cur = {id, name, subj, list, picks: [], i: 0};
   }
+  cur.t0 = Date.now(); cur.newStar = 0; cur.orig = list;
   showQ();
 }
 function startRound(subj, r){
@@ -188,7 +215,7 @@ function pick(k){
   const {subj, list, i} = cur, q = DATA[subj][list[i]];
   cur.picks[i] = k;
   if (k !== q.a) setHeart(subj, list[i], true);
-  else { st.cnt[subj] = st.cnt[subj] || {}; st.cnt[subj][list[i]] = Math.min(MAXSTAR, getCnt(subj, list[i]) + 1); }
+  else { if (!getCnt(subj, list[i])) cur.newStar++; st.cnt[subj] = st.cnt[subj] || {}; st.cnt[subj][list[i]] = Math.min(MAXSTAR, getCnt(subj, list[i]) + 1); }
   if (!cur.id.startsWith("x|")) st.prog[cur.id] = {list: cur.list, picks: cur.picks};
   save(); showQ();
 }
@@ -203,12 +230,22 @@ function result(){
     delete st.prog[cur.id];
   }
   save();
-  let h = `<div class="top"><button class="back" onclick="home()">‹ 回目錄</button></div>`;
-  h += `<div class="card"><div class="sub" style="text-align:center">${esc(cur.name)}</div><div class="score">${right} / ${list.length}</div><div class="sub" style="text-align:center">答對率 ${Math.round(right/list.length*100)}%</div></div>`;
   const wrongs = list.map((qi,i)=>[qi,picks[i]]).filter(([qi,p]) => p !== DATA[subj][qi].a);
   lastWrong = {subj, name: cur.name.replace(/ 錯題重測$/, ""), list: wrongs.map(w => w[0])};
+  lastRun = {id: cur.id, name: cur.name, subj, list: cur.orig || list};
+  // 成績卡：測驗時間、正確率圓圈、答對／答錯長條、這科有星題進度（＋這回新拿到星的題數）
+  const n = list.length, pct = Math.round(right / n * 100);
+  const sec = Math.round((Date.now() - (cur.t0 || Date.now())) / 1000);
+  const tm = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`;
+  const total = DATA[subj].length, starred = Object.keys(st.cnt[subj] || {}).length;
+  const cheer = pct === 100 ? "全對，太厲害了！" : pct >= 80 ? "很棒，繼續保持！" : pct >= 60 ? "繼續加油！" : "多刷幾次就會了！";
+  const barRow = (icon, cls, val, max, extra) =>
+    `<div class="rrow"><span class="ri ${cls}">${icon}</span><div class="rb"><div class="rn">${val}${max ? " / " + max : ""}</div><div class="rt"><i class="${cls}" style="width:${Math.max(1, (val / (max || n)) * 100)}%"></i></div></div><span class="rx">${extra || ""}</span></div>`;
+  let h = `<div class="rhead"><div class="rname">${esc(cur.name)}</div><div class="rtime">測驗時間 ${tm}</div></div>`;
+  h += `<div class="rcard"><div class="ring"><small>正確率</small><b>${pct}</b><em>%</em></div><div class="cheer">${cheer}</div>`;
+  h += barRow("○", "o", right, 0) + barRow("✕", "x", n - right, 0) + barRow("★", "s", starred, total, cur.newStar ? "+" + cur.newStar : "");
+  h += `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科答對過的題數</div></div>`;
   if (wrongs.length) {
-    h += `<button class="btn" onclick="retryWrong()">錯題重測（${wrongs.length} 題）</button>`;
     h += `<h2>答錯的題目（${wrongs.length}）</h2>`;
     for (const [qi, p] of wrongs) {
       const q = DATA[subj][qi];
@@ -219,13 +256,17 @@ function result(){
     }
   }
   $("app").innerHTML = h;
-  $("footIn").innerHTML = wrongs.length
-    ? `<button class="btn ghost" onclick="home()">回目錄</button><button class="btn" onclick="retryWrong()">錯題重測</button>`
-    : `<button class="btn" onclick="home()">回目錄</button>`;
+  $("footIn").innerHTML = `<button class="btn ghost" onclick="home()">返回</button>`
+    + `<button class="btn" ${wrongs.length ? "" : "disabled"} onclick="retryWrong()">錯誤複習</button>`
+    + `<button class="btn" onclick="retryAll()">再次測驗</button>`;
   $("foot").classList.remove("ans");
   window.scrollTo(0,0);
 }
-let lastWrong = null;
+let lastWrong = null, lastRun = null;
+function retryAll(){
+  const r = lastRun;
+  begin(r.id, r.name, r.subj, r.id.startsWith("x|") ? shuffle(r.list.slice()) : r.list);
+}
 function retryWrong(){
   const w = lastWrong;
   begin("x|w|"+w.subj, `${w.name} 錯題重測`, w.subj, shuffle(w.list.slice()));
