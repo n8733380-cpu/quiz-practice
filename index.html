@@ -53,6 +53,32 @@ h2{font-size:18px;margin:24px 0 8px}
 .stars{font-size:20px;line-height:1.2;letter-spacing:2px;color:#b8bec8;margin-bottom:2px}
 .stars b{color:#f59e0b;font-weight:400}
 .mast{font-size:13px;color:var(--sub);margin:-4px 0 8px}
+#nextBtn{display:none;margin-top:14px}
+/* 平板：滿版、字放大 */
+@media (min-width:700px){
+  #nextBtn{display:block}
+  .foot.ans{display:none !important}
+  body{font-size:24px}
+  .wrap{max-width:none;padding:20px 28px 150px}
+  .foot .in{max-width:none}
+  h1{font-size:32px} h2{font-size:26px}
+  .sub,.mast,.small{font-size:19px}
+  .grid{grid-template-columns:repeat(4,1fr);gap:14px}
+  .round{padding:18px}
+  .round b{font-size:22px} .round span{font-size:18px}
+  .btn{padding:20px;font-size:24px;border-radius:16px}
+  .top .back,.top .pos{font-size:22px}
+  .bar{height:8px}
+  .card{padding:24px;border-radius:18px}
+  .qno{font-size:18px}
+  .q{font-size:32px;line-height:1.5;margin-top:10px}
+  .stars{font-size:34px}
+  .heart{font-size:42px}
+  .opt{padding:24px 22px;gap:18px;margin:14px 0;font-size:30px;border-radius:16px;align-items:center}
+  .opt .k{width:44px;height:44px;font-size:22px}
+  .msg{font-size:26px}
+  .score{font-size:72px}
+}
 </style>
 </head>
 <body>
@@ -143,6 +169,8 @@ function showQ(){
   if (answered) {
     const ok = cur.picks[i] === q.a;
     h += `<div class="msg ${ok?'ok':'ng'}">${ok ? '答對了' : '答錯了，正確答案是 ' + q.a}</div>`;
+    // 平板：下一題緊跟在答案下面（放大看時底部固定列會跑出畫面）；手機照舊用底部那顆
+    h += `<button class="btn" id="nextBtn" onclick="next()">${i === list.length - 1 ? '看成績' : '下一題'}</button>`;
   }
   $("app").innerHTML = h;
   const last = i === list.length - 1;
@@ -150,7 +178,10 @@ function showQ(){
     ? `<button class="btn" onclick="next()">${last ? '看成績' : '下一題'}</button>`
     : `<button class="btn ghost" onclick="leave()">先存起來，回目錄</button>`;
   $("foot").style.display = "block";
-  window.scrollTo(0,0);
+  $("foot").classList.toggle("ans", answered);
+  const nb = $("nextBtn");
+  if (answered && nb.offsetParent) nb.scrollIntoView({block:"nearest"});
+  else if (!answered) window.scrollTo(0,0);
 }
 
 function pick(k){
@@ -175,7 +206,9 @@ function result(){
   let h = `<div class="top"><button class="back" onclick="home()">‹ 回目錄</button></div>`;
   h += `<div class="card"><div class="sub" style="text-align:center">${esc(cur.name)}</div><div class="score">${right} / ${list.length}</div><div class="sub" style="text-align:center">答對率 ${Math.round(right/list.length*100)}%</div></div>`;
   const wrongs = list.map((qi,i)=>[qi,picks[i]]).filter(([qi,p]) => p !== DATA[subj][qi].a);
+  lastWrong = {subj, name: cur.name.replace(/ 錯題重測$/, ""), list: wrongs.map(w => w[0])};
   if (wrongs.length) {
+    h += `<button class="btn" onclick="retryWrong()">錯題重測（${wrongs.length} 題）</button>`;
     h += `<h2>答錯的題目（${wrongs.length}）</h2>`;
     for (const [qi, p] of wrongs) {
       const q = DATA[subj][qi];
@@ -186,8 +219,16 @@ function result(){
     }
   }
   $("app").innerHTML = h;
-  $("footIn").innerHTML = `<button class="btn" onclick="home()">回目錄</button>`;
+  $("footIn").innerHTML = wrongs.length
+    ? `<button class="btn ghost" onclick="home()">回目錄</button><button class="btn" onclick="retryWrong()">錯題重測</button>`
+    : `<button class="btn" onclick="home()">回目錄</button>`;
+  $("foot").classList.remove("ans");
   window.scrollTo(0,0);
+}
+let lastWrong = null;
+function retryWrong(){
+  const w = lastWrong;
+  begin("x|w|"+w.subj, `${w.name} 錯題重測`, w.subj, shuffle(w.list.slice()));
 }
 function resetAll(){
   if (prompt("要清除全部作答紀錄，請輸入「清除」") === "清除") { st = {best:{},heart:{},prog:{},cnt:{}}; save(); home(); }
