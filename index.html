@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>投資型保險</title>
 <style>
-:root{--bg:#f5f6f8;--card:#fff;--ink:#1d2330;--sub:#6b7280;--pri:#2563eb;--ok:#16a34a;--okbg:#dcfce7;--ng:#dc2626;--ngbg:#fee2e2;--line:#e5e7eb}
+:root{--bg:#fff5f8;--card:#fff;--ink:#2b2230;--sub:#8a7480;--pri:#ec5f97;--pri2:#f792b8;--prilt:#fde3ee;--ok:#16a34a;--okbg:#dcfce7;--ng:#dc2626;--ngbg:#fee2e2;--line:#f3dbe5}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
 .wrap{max-width:640px;margin:0 auto;padding:16px 16px 120px}
@@ -20,7 +20,11 @@ h2{font-size:18px;margin:24px 0 8px}
 .round span{font-size:13px;color:var(--sub)}
 .round.done{border-color:var(--ok)}
 .btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:var(--pri);color:#fff;font:inherit;font-weight:600;cursor:pointer;margin-top:10px}
-.btn.ghost{background:#e8eefc;color:var(--pri)}
+.btn.ghost{background:var(--prilt);color:var(--pri)}
+.hrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.hlab{font-size:14px;color:var(--pri);font-weight:700;margin-right:4px}
+.hchip{border:1px solid var(--pri2);background:#fff;color:var(--pri);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}
+.hchip:disabled{opacity:.35;border-color:var(--line)}
 .btn:disabled{opacity:.4}
 .top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .top .back{border:0;background:none;color:var(--pri);font:inherit;padding:6px 0;cursor:pointer}
@@ -38,7 +42,9 @@ h2{font-size:18px;margin:24px 0 8px}
 .opt:disabled{cursor:default}
 .msg{font-weight:700;margin:4px 0}
 .msg.ok{color:var(--ok)} .msg.ng{color:var(--ng)}
-.foot{position:fixed;left:0;right:0;bottom:0;background:rgba(245,246,248,.96);padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.msg{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.redo{border:0;background:var(--prilt);color:var(--pri);font-weight:700;font-size:15px;padding:8px 14px;border-radius:999px;cursor:pointer;flex:none}
+.foot{position:fixed;left:0;right:0;bottom:0;background:rgba(255,245,248,.96);padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 .foot .in{max-width:640px;margin:0 auto;display:flex;gap:10px}
 .foot .btn{margin:0}
 .score{font-size:44px;font-weight:800;text-align:center;margin:8px 0}
@@ -53,9 +59,10 @@ h2{font-size:18px;margin:24px 0 8px}
 .stars{font-size:20px;line-height:1.2;letter-spacing:2px;color:#b8bec8;margin-bottom:2px}
 .stars b{color:#f59e0b;font-weight:400}
 .mast{font-size:13px;color:var(--sub);margin:-4px 0 8px}
-#nextBtn{display:none;margin-top:14px}
+#nextBtn{display:none;margin-top:14px;gap:14px}
+#nextBtn .btn{margin:0}
 /* 成績頁 */
-.rhead{background:var(--pri);color:#fff;margin:-16px -16px 0;padding:18px 16px 120px;text-align:center}
+.rhead{background:var(--pri2);color:#fff;margin:-16px -16px 0;padding:18px 16px 120px;text-align:center}
 .rname{font-size:14px;opacity:.85}
 .rtime{font-size:20px;font-weight:700;margin-top:4px}
 .rcard{background:var(--card);border-radius:18px;margin:0 0 10px;padding:76px 20px 18px;box-shadow:0 4px 14px rgba(0,0,0,.08);position:relative;margin-top:-50px}
@@ -75,7 +82,8 @@ h2{font-size:18px;margin:24px 0 8px}
 .rx{width:40px;color:#f59e0b;font-weight:800}
 /* 平板：滿版、字放大 */
 @media (min-width:700px){
-  #nextBtn{display:block}
+  #nextBtn{display:flex}
+  .hlab,.hchip{font-size:20px} .hchip{padding:10px 18px}
   .rhead{margin:-20px -28px 0;padding:26px 28px 150px}
   .rname{font-size:20px} .rtime{font-size:30px}
   .rcard{max-width:760px;margin:-60px auto 14px;padding:116px 40px 28px}
@@ -155,7 +163,14 @@ function home(){
     }
     h += `</div>`;
     const w = heartList(subj);
-    h += `<button class="btn ghost" ${w.length?'':'disabled'} onclick="startHeart('${subj}')">❤ 愛心題（${w.length} 題）</button>`;
+    // 愛心題：各回自己的愛心＋整科全部愛心
+    h += `<div class="hrow"><span class="hlab">❤ 各回愛心題</span>`;
+    for (let r = 0; r < rounds(subj); r++) {
+      const c = w.filter(qi => Math.floor(qi / PER) === r).length;
+      h += `<button class="hchip" ${c?'':'disabled'} onclick="startHeartRound('${subj}',${r})">第 ${r+1} 回 ♥${c}</button>`;
+    }
+    h += `</div>`;
+    h += `<button class="btn ghost" ${w.length?'':'disabled'} onclick="startHeart('${subj}')">❤ 全部愛心題（${w.length} 題）</button>`;
     h += `<button class="btn ghost" onclick="startRandom('${subj}')">隨機 ${PER} 題</button>`;
   }
   h += `<div class="card small sub" style="margin-top:28px">答錯的題目會自動加愛心；題目右上角的愛心可以自己點來加或拿掉，答對不會自動拿掉。<div class="row" style="margin-top:8px"><span>清除全部紀錄</span><button class="link" onclick="resetAll()">清除</button></div></div>`;
@@ -178,7 +193,8 @@ function startRound(subj, r){
   begin(subj+"|"+r, `${subj} 第 ${r+1} 回`, subj, list);
 }
 function shuffle(a){ for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
-function startHeart(subj){ begin("x|h|"+subj, `${subj} 愛心題`, subj, shuffle(heartList(subj))); }
+function startHeart(subj){ begin("x|h|"+subj, `${subj} 全部愛心題`, subj, shuffle(heartList(subj))); }
+function startHeartRound(subj, r){ begin("x|hr|"+subj+"|"+r, `${subj} 第 ${r+1} 回愛心題`, subj, shuffle(heartList(subj).filter(qi => Math.floor(qi / PER) === r))); }
 function startRandom(subj){ const all = DATA[subj].map((_,i)=>i); begin("x|r|"+subj, `${subj} 隨機 ${PER} 題`, subj, shuffle(all).slice(0, PER)); }
 
 function showQ(){
@@ -195,15 +211,16 @@ function showQ(){
   });
   if (answered) {
     const ok = cur.picks[i] === q.a;
-    h += `<div class="msg ${ok?'ok':'ng'}">${ok ? '答對了' : '答錯了，正確答案是 ' + q.a}</div>`;
+    h += `<div class="msg ${ok?'ok':'ng'}">${ok ? '答對了' : '答錯了，正確答案是 ' + q.a}<button class="redo" onclick="redo()">↻ 重做這題</button></div>`;
     // 平板：下一題緊跟在答案下面（放大看時底部固定列會跑出畫面）；手機照舊用底部那顆
-    h += `<button class="btn" id="nextBtn" onclick="next()">${i === list.length - 1 ? '看成績' : '下一題'}</button>`;
+    h += `<div class="in" id="nextBtn"><button class="btn ghost" ${i?'':'disabled'} onclick="prev()">‹ 上一題</button><button class="btn" onclick="next()">${i === list.length - 1 ? '看成績' : '下一題 ›'}</button></div>`;
   }
   $("app").innerHTML = h;
   const last = i === list.length - 1;
+  const prevB = `<button class="btn ghost" ${i?'':'disabled'} onclick="prev()">‹ 上一題</button>`;
   $("footIn").innerHTML = answered
-    ? `<button class="btn" onclick="next()">${last ? '看成績' : '下一題'}</button>`
-    : `<button class="btn ghost" onclick="leave()">先存起來，回目錄</button>`;
+    ? prevB + `<button class="btn" onclick="next()">${last ? '看成績' : '下一題 ›'}</button>`
+    : prevB + `<button class="btn ghost" onclick="leave()">存起來回目錄</button><button class="btn ghost" onclick="next()">${last ? '看成績' : '跳過 ›'}</button>`;
   $("foot").style.display = "block";
   $("foot").classList.toggle("ans", answered);
   const nb = $("nextBtn");
@@ -220,6 +237,9 @@ function pick(k){
   save(); showQ();
 }
 function next(){ if (cur.i < cur.list.length - 1) { cur.i++; showQ(); } else result(); }
+function prev(){ if (cur.i > 0) { cur.i--; showQ(); } }
+// 回到做過的題目重新作答：清掉這題的作答（愛心、星星照舊），成績以最後一次為準
+function redo(){ cur.picks[cur.i] = null; if (!cur.id.startsWith("x|")) { st.prog[cur.id] = {list: cur.list, picks: cur.picks}; save(); } showQ(); }
 function leave(){ home(); }
 
 function result(){
@@ -250,7 +270,7 @@ function result(){
     for (const [qi, p] of wrongs) {
       const q = DATA[subj][qi];
       const hv = isHeart(subj, qi);
-      h += `<div class="card wrong"><div class="qhead"><div class="qno">${starHtml(getCnt(subj, qi))}原題號 ${esc(q.n)}</div><button class="heart ${hv?'on':''}" onclick="toggleHeartAt('${subj}',${qi},this)" aria-label="愛心">${hv?'♥':'♡'}</button></div><div class="q">${esc(q.q)}</div>`;
+      h += `<div class="card wrong"><div class="qhead"><div class="qno">${starHtml(getCnt(subj, qi))}原題號 ${esc(q.n)}${p == null ? '（跳過沒作答）' : ''}</div><button class="heart ${hv?'on':''}" onclick="toggleHeartAt('${subj}',${qi},this)" aria-label="愛心">${hv?'♥':'♡'}</button></div><div class="q">${esc(q.q)}</div>`;
       q.o.forEach((o,k)=>{ const c = k+1===q.a ? 'color:var(--ok);font-weight:700' : (k+1===p ? 'color:var(--ng);text-decoration:line-through' : ''); h += `<div class="small" style="${c}">(${k+1}) ${esc(o)}</div>`; });
       h += `</div>`;
     }
