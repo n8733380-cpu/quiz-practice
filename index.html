@@ -82,7 +82,7 @@ h2{font-size:18px;margin:24px 0 8px}
 .rx{width:40px;color:#f59e0b;font-weight:800}
 /* 平板：滿版、字放大 */
 @media (min-width:700px){
-  #nextBtn{display:flex}
+  .redo{font-size:20px;padding:10px 18px}
   .hlab,.hchip{font-size:20px} .hchip{padding:10px 18px}
   .rhead{margin:-20px -28px 0;padding:26px 28px 150px}
   .rname{font-size:20px} .rtime{font-size:30px}
@@ -91,7 +91,6 @@ h2{font-size:18px;margin:24px 0 8px}
   .ring small{font-size:20px} .ring b{font-size:64px} .ring em{right:22px;top:62px;font-size:24px}
   .cheer{font-size:28px}
   .ri{width:40px;font-size:32px} .rt{height:14px} .rx{width:60px;font-size:28px}
-  .foot.ans{display:none !important}
   body{font-size:24px}
   .wrap{max-width:none;padding:20px 28px 150px}
   .foot .in{max-width:none}
@@ -185,7 +184,7 @@ function begin(id, name, subj, list){
     cur = {id, name, subj, list, picks: [], i: 0};
   }
   cur.t0 = Date.now(); cur.newStar = 0; cur.orig = list;
-  showQ();
+  showQ(); window.scrollTo(0,0);
 }
 function startRound(subj, r){
   const n = DATA[subj].length, list = [];
@@ -212,8 +211,6 @@ function showQ(){
   if (answered) {
     const ok = cur.picks[i] === q.a;
     h += `<div class="msg ${ok?'ok':'ng'}">${ok ? '答對了' : '答錯了，正確答案是 ' + q.a}<button class="redo" onclick="redo()">↻ 重做這題</button></div>`;
-    // 平板：下一題緊跟在答案下面（放大看時底部固定列會跑出畫面）；手機照舊用底部那顆
-    h += `<div class="in" id="nextBtn"><button class="btn ghost" ${i?'':'disabled'} onclick="prev()">‹ 上一題</button><button class="btn" onclick="next()">${i === list.length - 1 ? '看成績' : '下一題 ›'}</button></div>`;
   }
   $("app").innerHTML = h;
   const last = i === list.length - 1;
@@ -223,9 +220,6 @@ function showQ(){
     : prevB + `<button class="btn ghost" onclick="leave()">存起來回目錄</button><button class="btn ghost" onclick="next()">${last ? '看成績' : '跳過 ›'}</button>`;
   $("foot").style.display = "block";
   $("foot").classList.toggle("ans", answered);
-  const nb = $("nextBtn");
-  if (answered && nb.offsetParent) nb.scrollIntoView({block:"nearest"});
-  else if (!answered) window.scrollTo(0,0);
 }
 
 function pick(k){
@@ -236,8 +230,9 @@ function pick(k){
   if (!cur.id.startsWith("x|")) st.prog[cur.id] = {list: cur.list, picks: cur.picks};
   save(); showQ();
 }
-function next(){ if (cur.i < cur.list.length - 1) { cur.i++; showQ(); } else result(); }
-function prev(){ if (cur.i > 0) { cur.i--; showQ(); } }
+// 上一題／下一題按鈕固定在畫面底部；作答、重做時畫面不動，只有換題才回到最上面
+function next(){ if (cur.i < cur.list.length - 1) { cur.i++; showQ(); window.scrollTo(0,0); } else result(); }
+function prev(){ if (cur.i > 0) { cur.i--; showQ(); window.scrollTo(0,0); } }
 // 回到做過的題目重新作答：清掉這題的作答（愛心、星星照舊），成績以最後一次為準
 function redo(){ cur.picks[cur.i] = null; if (!cur.id.startsWith("x|")) { st.prog[cur.id] = {list: cur.list, picks: cur.picks}; save(); } showQ(); }
 function leave(){ home(); }
