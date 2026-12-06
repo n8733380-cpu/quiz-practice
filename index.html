@@ -192,8 +192,8 @@ function startRound(subj, r){
   begin(subj+"|"+r, `${subj} 第 ${r+1} 回`, subj, list);
 }
 function shuffle(a){ for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
-function startHeart(subj){ begin("x|h|"+subj, `${subj} 全部愛心題`, subj, shuffle(heartList(subj))); }
-function startHeartRound(subj, r){ begin("x|hr|"+subj+"|"+r, `${subj} 第 ${r+1} 回愛心題`, subj, shuffle(heartList(subj).filter(qi => Math.floor(qi / PER) === r))); }
+function startHeart(subj){ begin("x|h|"+subj, `${subj} 全部愛心題`, subj, heartList(subj)); }
+function startHeartRound(subj, r){ begin("x|hr|"+subj+"|"+r, `${subj} 第 ${r+1} 回愛心題`, subj, heartList(subj).filter(qi => Math.floor(qi / PER) === r)); }
 function startRandom(subj){ const all = DATA[subj].map((_,i)=>i); begin("x|r|"+subj, `${subj} 隨機 ${PER} 題`, subj, shuffle(all).slice(0, PER)); }
 
 function showQ(){
@@ -280,11 +280,11 @@ function result(){
 let lastWrong = null, lastRun = null;
 function retryAll(){
   const r = lastRun;
-  begin(r.id, r.name, r.subj, r.id.startsWith("x|") ? shuffle(r.list.slice()) : r.list);
+  begin(r.id, r.name, r.subj, r.id.startsWith("x|r|") ? shuffle(r.list.slice()) : r.list);  // 照題號順序；只有「隨機」那種才重新打亂
 }
 function retryWrong(){
   const w = lastWrong;
-  begin("x|w|"+w.subj, `${w.name} 錯題重測`, w.subj, shuffle(w.list.slice()));
+  begin("x|w|"+w.subj, `${w.name} 錯題重測`, w.subj, w.list.slice());
 }
 function resetAll(){
   if (prompt("要清除全部作答紀錄，請輸入「清除」") === "清除") { st = {best:{},heart:{},prog:{},cnt:{}}; save(); home(); }
