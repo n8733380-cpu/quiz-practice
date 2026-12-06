@@ -246,7 +246,7 @@ function result(){
   }
   save();
   const wrongs = list.map((qi,i)=>[qi,picks[i]]).filter(([qi,p]) => p !== DATA[subj][qi].a);
-  lastWrong = {subj, name: cur.name.replace(/ 錯題重測$/, ""), list: wrongs.map(w => w[0])};
+  lastWrong = {subj, name: cur.name.replace(/ 錯題重測$/, ""), list: wrongs.map(w => w[0]).sort((a,b)=>a-b)};  // 錯題一律照題號順序
   lastRun = {id: cur.id, name: cur.name, subj, list: cur.orig || list};
   // 成績卡：測驗時間、正確率圓圈、答對／答錯長條、這科有星題進度（＋這回新拿到星的題數）
   const n = list.length, pct = Math.round(right / n * 100);
