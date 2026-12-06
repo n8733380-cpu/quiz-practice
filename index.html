@@ -46,6 +46,10 @@ h2{font-size:18px;margin:24px 0 8px}
 .small{font-size:14px}
 .row{display:flex;justify-content:space-between;align-items:center}
 .link{border:0;background:none;color:var(--pri);font:inherit;font-size:14px;cursor:pointer;padding:0}
+.qhead{display:flex;align-items:flex-start;gap:8px}
+.qhead .qno{flex:1}
+.heart{border:0;background:none;font-size:26px;line-height:1;padding:0 2px;cursor:pointer;color:#c4c9d2}
+.heart.on{color:#e11d48}
 </style>
 </head>
 <body>
@@ -57,13 +61,20 @@ const TITLE = "投資型保險";
 const PER = 100;
 const KEY = "quiz:" + TITLE;
 let st = JSON.parse(localStorage.getItem(KEY) || '{"best":{},"wrong":{},"prog":{}}');
+// 愛心＝自己要重刷的題目：答錯自動加、答對不會拿掉，只有自己點才拿掉（舊版錯題本併進來）
+if (!st.heart) { st.heart = st.wrong || {}; }
+delete st.wrong;
 const save = () => localStorage.setItem(KEY, JSON.stringify(st));
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let cur = null; // {name, list:[idx], subj, i, picks:[]}
 
 function rounds(subj){ const n = DATA[subj].length; return Math.ceil(n / PER); }
-function wrongList(subj){ return Object.keys(st.wrong[subj] || {}).map(Number).sort((a,b)=>a-b); }
+function heartList(subj){ return Object.keys(st.heart[subj] || {}).map(Number).sort((a,b)=>a-b); }
+function isHeart(subj, qi){ return !!(st.heart[subj] && st.heart[subj][qi]); }
+function setHeart(subj, qi, on){ st.heart[subj] = st.heart[subj] || {}; if (on) st.heart[subj][qi] = 1; else delete st.heart[subj][qi]; }
+function toggleHeart(){ const qi = cur.list[cur.i]; setHeart(cur.subj, qi, !isHeart(cur.subj, qi)); save(); showQ(); }
+function toggleHeartAt(subj, qi, el){ const on = !isHeart(subj, qi); setHeart(subj, qi, on); save(); el.classList.toggle("on", on); el.textContent = on ? "♥" : "♡"; }
 
 function home(){
   cur = null; $("foot").style.display = "none";
@@ -80,11 +91,11 @@ function home(){
       h += `<button class="round ${best!=null?'done':''}" onclick="startRound('${subj}',${r})"><b>第 ${r+1} 回</b><span>${tag}</span></button>`;
     }
     h += `</div>`;
-    const w = wrongList(subj);
-    h += `<button class="btn ghost" ${w.length?'':'disabled'} onclick="startWrong('${subj}')">錯題重做（${w.length} 題）</button>`;
+    const w = heartList(subj);
+    h += `<button class="btn ghost" ${w.length?'':'disabled'} onclick="startHeart('${subj}')">❤ 愛心題（${w.length} 題）</button>`;
     h += `<button class="btn ghost" onclick="startRandom('${subj}')">隨機 ${PER} 題</button>`;
   }
-  h += `<div class="card small sub" style="margin-top:28px">答對的錯題會自動從錯題本移除。<div class="row" style="margin-top:8px"><span>清除全部紀錄</span><button class="link" onclick="resetAll()">清除</button></div></div>`;
+  h += `<div class="card small sub" style="margin-top:28px">答錯的題目會自動加愛心；題目右上角的愛心可以自己點來加或拿掉，答對不會自動拿掉。<div class="row" style="margin-top:8px"><span>清除全部紀錄</span><button class="link" onclick="resetAll()">清除</button></div></div>`;
   $("app").innerHTML = h; window.scrollTo(0,0);
 }
 
@@ -103,7 +114,7 @@ function startRound(subj, r){
   begin(subj+"|"+r, `${subj} 第 ${r+1} 回`, subj, list);
 }
 function shuffle(a){ for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
-function startWrong(subj){ begin("x|w|"+subj, `${subj} 錯題重做`, subj, shuffle(wrongList(subj))); }
+function startHeart(subj){ begin("x|h|"+subj, `${subj} 愛心題`, subj, shuffle(heartList(subj))); }
 function startRandom(subj){ const all = DATA[subj].map((_,i)=>i); begin("x|r|"+subj, `${subj} 隨機 ${PER} 題`, subj, shuffle(all).slice(0, PER)); }
 
 function showQ(){
@@ -111,7 +122,8 @@ function showQ(){
   const answered = cur.picks[i] != null;
   let h = `<div class="top"><button class="back" onclick="leave()">‹ 回目錄</button><span class="pos">${i+1} / ${list.length}</span></div>`;
   h += `<div class="bar"><i style="width:${(i)/list.length*100}%"></i></div>`;
-  h += `<div class="card"><div class="qno">${esc(cur.name)}・原題號 ${esc(q.n)}</div><div class="q">${esc(q.q)}</div></div>`;
+  const hv = isHeart(subj, list[i]);
+  h += `<div class="card"><div class="qhead"><div class="qno">${esc(cur.name)}・原題號 ${esc(q.n)}</div><button class="heart ${hv?'on':''}" onclick="toggleHeart()" aria-label="愛心">${hv?'♥':'♡'}</button></div><div class="q">${esc(q.q)}</div></div>`;
   q.o.forEach((o, k) => {
     let cls = "";
     if (answered) { if (k+1 === q.a) cls = "ok"; else if (k+1 === cur.picks[i]) cls = "ng"; }
@@ -133,8 +145,7 @@ function showQ(){
 function pick(k){
   const {subj, list, i} = cur, q = DATA[subj][list[i]];
   cur.picks[i] = k;
-  st.wrong[subj] = st.wrong[subj] || {};
-  if (k === q.a) delete st.wrong[subj][list[i]]; else st.wrong[subj][list[i]] = 1;
+  if (k !== q.a) setHeart(subj, list[i], true);
   if (!cur.id.startsWith("x|")) st.prog[cur.id] = {list: cur.list, picks: cur.picks};
   save(); showQ();
 }
@@ -156,7 +167,8 @@ function result(){
     h += `<h2>答錯的題目（${wrongs.length}）</h2>`;
     for (const [qi, p] of wrongs) {
       const q = DATA[subj][qi];
-      h += `<div class="card wrong"><div class="qno">原題號 ${esc(q.n)}</div><div class="q">${esc(q.q)}</div>`;
+      const hv = isHeart(subj, qi);
+      h += `<div class="card wrong"><div class="qhead"><div class="qno">原題號 ${esc(q.n)}</div><button class="heart ${hv?'on':''}" onclick="toggleHeartAt('${subj}',${qi},this)" aria-label="愛心">${hv?'♥':'♡'}</button></div><div class="q">${esc(q.q)}</div>`;
       q.o.forEach((o,k)=>{ const c = k+1===q.a ? 'color:var(--ok);font-weight:700' : (k+1===p ? 'color:var(--ng);text-decoration:line-through' : ''); h += `<div class="small" style="${c}">(${k+1}) ${esc(o)}</div>`; });
       h += `</div>`;
     }
@@ -166,7 +178,7 @@ function result(){
   window.scrollTo(0,0);
 }
 function resetAll(){
-  if (prompt("要清除全部作答紀錄，請輸入「清除」") === "清除") { st = {best:{},wrong:{},prog:{}}; save(); home(); }
+  if (prompt("要清除全部作答紀錄，請輸入「清除」") === "清除") { st = {best:{},heart:{},prog:{}}; save(); home(); }
 }
 home();
 </script>
