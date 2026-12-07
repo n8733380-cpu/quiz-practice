@@ -122,16 +122,76 @@ const DATA = {"第一科":[{"n":"1","q":"傳統終身壽險保單愈趨滿期，
 const TITLE = "投資型保險";
 const PER = 100;
 const KEY = "quiz:" + TITLE;
-let st = JSON.parse(localStorage.getItem(KEY) || '{"best":{},"wrong":{},"prog":{}}');
-// 愛心＝自己要重刷的題目：答錯自動加、答對不會拿掉，只有自己點才拿掉（舊版錯題本併進來）
-if (!st.heart) { st.heart = st.wrong || {}; }
-delete st.wrong;
-// 熟練度：每題答對次數（最多 5），答錯不扣
-st.cnt = st.cnt || {};
+function normalize(s){
+  s = s || {}; s.best = s.best || {}; s.prog = s.prog || {};
+  // 愛心＝自己要重刷的題目：答錯自動加、答對不會拿掉，只有自己點才拿掉（舊版錯題本併進來）
+  if (!s.heart) { s.heart = s.wrong || {}; }
+  delete s.wrong;
+  // 熟練度：每題答對次數（最多 5），答錯不扣
+  s.cnt = s.cnt || {};
+  s.t = s.t || 0;  // 最後修改時間，雲端同步用來判斷哪邊比較新
+  return s;
+}
+let st = normalize(JSON.parse(localStorage.getItem(KEY) || '{}'));
 const MAXSTAR = 5;
 function getCnt(subj, qi){ return (st.cnt[subj] && st.cnt[subj][qi]) || 0; }
 function starHtml(n){ return `<div class="stars"><b>${"★".repeat(n)}</b>${"☆".repeat(MAXSTAR-n)}</div>`; }
-const save = () => localStorage.setItem(KEY, JSON.stringify(st));
+const save = () => { st.t = Date.now(); localStorage.setItem(KEY, JSON.stringify(st)); schedulePush(); };
+
+// ── 雲端同步（Firebase）：手機、平板輸入同一個同步名稱就共用紀錄 ──
+// 平常以最後修改的那台為準；第一次連上某個名稱時，把這台和雲端的紀錄合併（最高分取大、愛心聯集、星星取大）
+const SYNC_NAME = "quiz-sync-name", SYNC_MERGED = "quiz-sync-merged";
+let syncName = localStorage.getItem(SYNC_NAME) || "", syncMsg = "", pushTimer = null, dirty = false;
+function docId(){ return (TITLE + "_" + syncName).replace(/\//g, "_"); }
+function hhmm(){ const d = new Date(); return d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); }
+function setSyncMsg(m){ syncMsg = m; const el = $("syncst"); if (el) el.textContent = m; }
+function schedulePush(){ dirty = true; if (!syncName) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 1500); }
+async function push(){
+  clearTimeout(pushTimer); pushTimer = null;
+  if (!syncName || !window.cloud) return;
+  const t = st.t;
+  try { await window.cloud.put(docId(), {st: JSON.stringify(st), t}); if (st.t === t) dirty = false; setSyncMsg("已同步 " + hhmm()); }
+  catch (e) { setSyncMsg("暫時沒連上雲端，紀錄先存在這台，之後會再補傳"); }
+}
+function mergeSt(a, b){
+  const m = normalize(JSON.parse(JSON.stringify(a)));
+  for (const [id, v] of Object.entries(b.best)) m.best[id] = Math.max(m.best[id] ?? 0, v);
+  for (const [subj, hs] of Object.entries(b.heart)) m.heart[subj] = Object.assign(m.heart[subj] || {}, hs);
+  for (const [subj, cs] of Object.entries(b.cnt)) { m.cnt[subj] = m.cnt[subj] || {}; for (const [qi, c] of Object.entries(cs)) m.cnt[subj][qi] = Math.max(m.cnt[subj][qi] || 0, c); }
+  for (const [id, p] of Object.entries(b.prog)) { const q = m.prog[id]; if (!q || p.picks.filter(x => x != null).length > q.picks.filter(x => x != null).length) m.prog[id] = p; }
+  return m;
+}
+function adopt(s){ st = s; localStorage.setItem(KEY, JSON.stringify(st)); if (cur === null) home(); }
+async function pull(){
+  if (!syncName || !window.cloud) return;
+  try {
+    const d = await window.cloud.get(docId());
+    const remote = d ? normalize(JSON.parse(d.st)) : null;
+    if (localStorage.getItem(SYNC_MERGED) !== syncName) {
+      // 第一次連這個名稱：兩邊合併後上傳
+      if (remote) adopt(mergeSt(st, remote));
+      localStorage.setItem(SYNC_MERGED, syncName);
+      st.t = Date.now(); localStorage.setItem(KEY, JSON.stringify(st));
+      await push(); return;
+    }
+    if (remote && remote.t > st.t) { adopt(remote); setSyncMsg("已同步 " + hhmm()); }
+    else if (!remote || st.t > remote.t) await push();
+    else setSyncMsg("已同步 " + hhmm());
+  } catch (e) { setSyncMsg("暫時沒連上雲端，紀錄先存在這台"); }
+}
+function setSync(){
+  const n = prompt("輸入同步名稱（手機和平板要打一模一樣，至少 4 個字，例如英文名字＋生日）", syncName);
+  if (n == null) return;
+  const v = n.trim();
+  if (v && v.length < 4) { setSyncMsg("名稱太短，至少 4 個字"); return; }
+  syncName = v;
+  if (v) localStorage.setItem(SYNC_NAME, v); else localStorage.removeItem(SYNC_NAME);
+  setSyncMsg(v ? (window.cloud ? "同步中…" : "連線中…") : "");
+  home(); pull();
+}
+window.addEventListener("cloudready", pull);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pull(); else if (dirty) push(); });
+window.addEventListener("pagehide", () => { if (dirty) push(); });
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let cur = null; // {name, list:[idx], subj, i, picks:[]}
@@ -145,7 +205,10 @@ function toggleHeartAt(subj, qi, el){ const on = !isHeart(subj, qi); setHeart(su
 
 function home(){
   cur = null; $("foot").style.display = "none";
-  let h = `<h1>${esc(TITLE)}</h1><div class="sub">每 ${PER} 題一回，作答紀錄存在這支手機上</div>`;
+  let h = `<h1>${esc(TITLE)}</h1><div class="sub">每 ${PER} 題一回</div>`;
+  h += syncName
+    ? `<div class="card small sub"><div class="row"><span>☁ 同步名稱：<b>${esc(syncName)}</b></span><button class="link" onclick="setSync()">更改</button></div><div id="syncst">${esc(syncMsg)}</div></div>`
+    : `<div class="card small sub"><div class="row"><span>作答紀錄目前只存在這台。手機和平板都按「設定同步」、輸入同一個名稱，紀錄就會互通。</span><button class="link" onclick="setSync()">設定同步</button></div><div id="syncst">${esc(syncMsg)}</div></div>`;
   for (const subj of Object.keys(DATA)) {
     const qs = DATA[subj];
     h += `<h2>${esc(subj)}<span class="sub">　共 ${qs.length} 題</span></h2>`;
@@ -287,9 +350,28 @@ function retryWrong(){
   begin("x|w|"+w.subj, `${w.name} 錯題重測`, w.subj, w.list.slice());
 }
 function resetAll(){
-  if (prompt("要清除全部作答紀錄，請輸入「清除」") === "清除") { st = {best:{},heart:{},prog:{},cnt:{}}; save(); home(); }
+  const msg = syncName ? "要清除全部作答紀錄（有同步的其他裝置也會一起清掉），請輸入「清除」" : "要清除全部作答紀錄，請輸入「清除」";
+  if (prompt(msg) === "清除") { st = normalize({}); save(); home(); }
 }
 home();
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp({
+  apiKey: "AIzaSyDLxSqmGe8zz70acGWX8gpfYxExMA87gTw",
+  authDomain: "quiz-practice-e97c9.firebaseapp.com",
+  projectId: "quiz-practice-e97c9",
+  storageBucket: "quiz-practice-e97c9.firebasestorage.app",
+  messagingSenderId: "868656759874",
+  appId: "1:868656759874:web:d4081a3cc697c8a6c799db"
+});
+const db = getFirestore(app);
+window.cloud = {
+  async get(id){ const s = await getDoc(doc(db, "sync", id)); return s.exists() ? s.data() : null; },
+  put(id, data){ return setDoc(doc(db, "sync", id), data); }
+};
+window.dispatchEvent(new Event("cloudready"));
 </script>
 </body>
 </html>
