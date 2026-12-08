@@ -204,6 +204,13 @@ function heartList(subj){ return Object.keys(st.heart[subj] || {}).map(Number).s
 function isHeart(subj, qi){ return !!(st.heart[subj] && st.heart[subj][qi]); }
 function setHeart(subj, qi, on){ st.heart[subj] = st.heart[subj] || {}; if (on) st.heart[subj][qi] = 1; else delete st.heart[subj][qi]; }
 function toggleHeart(){ const qi = cur.list[cur.i]; setHeart(cur.subj, qi, !isHeart(cur.subj, qi)); save(); showQ(); }
+function clearHearts(subj, r){
+  const del = heartList(subj).filter(qi => r == null || Math.floor(qi / PER) === r);
+  if (!del.length) return;
+  if (!confirm(`確定要清除「${subj} ${r == null ? '全部' : '第 ' + (r+1) + ' 回'}」的 ${del.length} 題愛心？`)) return;
+  for (const qi of del) setHeart(subj, qi, false);
+  save(); const y = window.scrollY; home(); window.scrollTo(0, y);
+}
 function toggleHeartAt(subj, qi, el){ const on = !isHeart(subj, qi); setHeart(subj, qi, on); save(); el.classList.toggle("on", on); el.textContent = on ? "♥" : "♡"; }
 
 function home(){
@@ -240,6 +247,13 @@ function home(){
     }
     h += `</div>`;
     h += `<button class="btn ghost" ${w.length?'':'disabled'} onclick="startHeart('${subj}')">❤ 全部愛心題（${w.length} 題）</button>`;
+    // 一鍵清除愛心：整科全部、或單回
+    h += `<div class="hrow"><span class="hlab">🗑 清除愛心</span><button class="hchip" ${w.length?'':'disabled'} onclick="clearHearts('${subj}')">全部 ♥${w.length}</button>`;
+    for (let r = 0; r < rounds(subj); r++) {
+      const c = w.filter(qi => Math.floor(qi / PER) === r).length;
+      h += `<button class="hchip" ${c?'':'disabled'} onclick="clearHearts('${subj}',${r})">第 ${r+1} 回 ♥${c}</button>`;
+    }
+    h += `</div>`;
     h += `<button class="btn ghost" onclick="startRandom('${subj}')">隨機 ${PER} 題</button>`;
   }
   h += `<div class="card small sub" style="margin-top:28px">答錯的題目會自動加愛心；題目右上角的愛心可以自己點來加或拿掉，答對不會自動拿掉。<div class="row" style="margin-top:8px"><span>清除全部紀錄</span><button class="link" onclick="resetAll()">清除</button></div></div>`;
