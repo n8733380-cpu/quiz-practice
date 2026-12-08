@@ -246,11 +246,26 @@ function home(){
   $("app").innerHTML = h; window.scrollTo(0,0);
 }
 
-function begin(id, name, subj, list){
+// 這回有做到一半的進度：先讓她選「接著做」或「從第 1 題重來」
+let pend = null;
+function beginPend(mode){ const p = pend; pend = null; begin(p.id, p.name, p.subj, p.list, mode); }
+function begin(id, name, subj, list, mode){
   const prog = st.prog[id];
-  if (prog && prog.picks.length > 0 && prog.picks.length < prog.list.length && !id.startsWith("x|")) {
+  const has = prog && prog.picks.length > 0 && prog.picks.length < prog.list.length && !id.startsWith("x|");
+  if (has && !mode) {
+    pend = {id, name, subj, list};
+    const at = prog.picks.length + 1, done = prog.picks.filter(p => p != null).length;
+    cur = null; $("foot").style.display = "none";
+    $("app").innerHTML = `<div class="top"><button class="back" onclick="home()">‹ 回目錄</button></div>`
+      + `<div class="card"><h2 style="margin-top:0">${esc(name)}</h2><div class="sub">上次做到第 ${at} 題（已作答 ${done} 題）</div>`
+      + `<button class="btn" onclick="beginPend('resume')">接著做（從第 ${at} 題）</button>`
+      + `<button class="btn ghost" onclick="beginPend('fresh')">從第 1 題重來</button></div>`;
+    window.scrollTo(0,0); return;
+  }
+  if (has && mode === "resume") {
     cur = {id, name, subj, list: prog.list, picks: prog.picks, i: prog.picks.length};
   } else {
+    if (has) { delete st.prog[id]; save(); }  // 重來：清掉這回的進度（愛心、星星、最高分照舊）
     cur = {id, name, subj, list, picks: [], i: 0};
   }
   cur.t0 = Date.now(); cur.newStar = 0; cur.orig = list;
