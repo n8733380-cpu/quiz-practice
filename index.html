@@ -29,6 +29,8 @@ h2{font-size:18px;margin:24px 0 8px}
 .top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .top .back{border:0;background:none;color:var(--pri);font:inherit;padding:6px 0;cursor:pointer}
 .top .pos{margin-left:auto;color:var(--sub);font-size:14px}
+.top .tg{border:1px solid var(--pri2);background:#fff;color:var(--pri);border-radius:999px;padding:4px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;flex:none}
+.top .tg.on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--pri);transition:width .25s}
 .q{font-size:18px;margin:6px 0 4px;white-space:pre-wrap}
@@ -101,6 +103,7 @@ h2{font-size:18px;margin:24px 0 8px}
   .round b{font-size:22px} .round span{font-size:18px}
   .btn{padding:20px;font-size:24px;border-radius:16px}
   .top .back,.top .pos{font-size:22px}
+  .top .tg{font-size:20px;padding:8px 18px}
   .bar{height:8px}
   .card{padding:24px;border-radius:18px}
   .qno{font-size:18px}
@@ -224,6 +227,10 @@ function home(){
       h += `<button class="round ${best!=null?'done':''}" onclick="startRound('${subj}',${r})"><b>第 ${r+1} 回</b><span>${tag}</span></button>`;
     }
     h += `</div>`;
+    // 先看答案：整回直接亮出綠色答案，看完再按「開始刷這回」
+    h += `<div class="hrow"><span class="hlab">📖 先看答案</span>`;
+    for (let r = 0; r < rounds(subj); r++) h += `<button class="hchip" onclick="startView('${subj}',${r})">第 ${r+1} 回</button>`;
+    h += `</div>`;
     const w = heartList(subj);
     // 愛心題：各回自己的愛心＋整科全部愛心
     h += `<div class="hrow"><span class="hlab">❤ 各回愛心題</span>`;
@@ -258,18 +265,32 @@ function shuffle(a){ for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.rand
 function startHeart(subj){ begin("x|h|"+subj, `${subj} 全部愛心題`, subj, heartList(subj)); }
 function startHeartRound(subj, r){ begin("x|hr|"+subj+"|"+r, `${subj} 第 ${r+1} 回愛心題`, subj, heartList(subj).filter(qi => Math.floor(qi / PER) === r)); }
 function startRandom(subj){ const all = DATA[subj].map((_,i)=>i); begin("x|r|"+subj, `${subj} 隨機 ${PER} 題`, subj, shuffle(all).slice(0, PER)); }
+// 看答案模式：不作答、不記分，只把正確答案亮綠色
+function startView(subj, r){
+  const n = DATA[subj].length, list = [];
+  for (let k = r*PER; k < Math.min((r+1)*PER, n); k++) list.push(k);
+  cur = {id: "x|v|"+subj+"|"+r, name: `${subj} 第 ${r+1} 回 看答案`, subj, list, picks: [], i: 0, view: true, peek: true, round: r};
+  showQ(); window.scrollTo(0,0);
+}
+function togglePeek(){ cur.peek = !cur.peek; showQ(); }
+// 交卷：做到哪裡就算到哪裡，只算有作答的題目；一般回的進度留著，之後可以接著做
+function finish(){ if (!cur.picks.some(p => p != null)) { home(); return; } result(true); }
+function resume(){ cur = lastCur; showQ(); window.scrollTo(0,0); }
 
 function showQ(){
   const {subj, list, i} = cur, q = DATA[subj][list[i]];
-  const answered = cur.picks[i] != null;
-  let h = `<div class="top"><button class="back" onclick="leave()">‹ 回目錄</button><span class="pos">${i+1} / ${list.length}</span></div>`;
+  const answered = cur.picks[i] != null, peek = !answered && cur.peek;
+  let h = `<div class="top"><button class="back" onclick="leave()">‹ 回目錄</button>`;
+  if (!cur.view) h += `<button class="tg ${cur.peek?'on':''}" onclick="togglePeek()">${cur.peek?'收起答案':'看答案'}</button><button class="tg" onclick="finish()">交卷</button>`;
+  h += `<span class="pos">${i+1} / ${list.length}</span></div>`;
   h += `<div class="bar"><i style="width:${(i)/list.length*100}%"></i></div>`;
   const hv = isHeart(subj, list[i]);
   h += `<div class="card"><div class="qhead"><div class="qno">${starHtml(getCnt(subj, list[i]))}${esc(cur.name)}・原題號 ${esc(q.n)}</div><button class="heart ${hv?'on':''}" onclick="toggleHeart()" aria-label="愛心">${hv?'♥':'♡'}</button></div><div class="q">${esc(q.q)}</div></div>`;
   q.o.forEach((o, k) => {
     let cls = "";
     if (answered) { if (k+1 === q.a) cls = "ok"; else if (k+1 === cur.picks[i]) cls = "ng"; }
-    h += `<button class="opt ${cls}" ${answered?'disabled':''} onclick="pick(${k+1})"><span class="k">${k+1}</span><span>${esc(o)}</span></button>`;
+    else if (peek && k+1 === q.a) cls = "ok";
+    h += `<button class="opt ${cls}" ${answered||peek?'disabled':''} onclick="pick(${k+1})"><span class="k">${k+1}</span><span>${esc(o)}</span></button>`;
   });
   if (answered) {
     const ok = cur.picks[i] === q.a;
@@ -278,7 +299,9 @@ function showQ(){
   $("app").innerHTML = h;
   const last = i === list.length - 1;
   const prevB = `<button class="btn ghost" ${i?'':'disabled'} onclick="prev()">‹ 上一題</button>`;
-  $("footIn").innerHTML = answered
+  $("footIn").innerHTML = cur.view
+    ? prevB + `<button class="btn" onclick="startRound('${subj}',${cur.round})">開始刷這回</button><button class="btn ghost" ${last?'disabled':''} onclick="next()">下一題 ›</button>`
+    : answered || peek
     ? prevB + `<button class="btn" onclick="next()">${last ? '看成績' : '下一題 ›'}</button>`
     : prevB + `<button class="btn ghost" onclick="leave()">存起來回目錄</button><button class="btn ghost" onclick="next()">${last ? '看成績' : '跳過 ›'}</button>`;
   $("foot").style.display = "block";
@@ -300,15 +323,19 @@ function prev(){ if (cur.i > 0) { cur.i--; showQ(); window.scrollTo(0,0); } }
 function redo(){ cur.picks[cur.i] = null; if (!cur.id.startsWith("x|")) { st.prog[cur.id] = {list: cur.list, picks: cur.picks}; save(); } showQ(); }
 function leave(){ home(); }
 
-function result(){
-  const {subj, list, picks} = cur;
-  const right = list.filter((qi, i) => picks[i] === DATA[subj][qi].a).length;
-  if (!cur.id.startsWith("x|")) {
+function result(partial){
+  const {subj, picks} = cur;
+  // 交卷（partial）只算有作答的題目，不動最高分、進度留著
+  const done = cur.list.map((qi, i) => [qi, picks[i]]).filter(([qi, p]) => !partial || p != null);
+  const list = done.map(d => d[0]);
+  const right = done.filter(([qi, p]) => p === DATA[subj][qi].a).length;
+  if (!partial && !cur.id.startsWith("x|")) {
     st.best[cur.id] = Math.max(st.best[cur.id] ?? 0, right);
     delete st.prog[cur.id];
   }
   save();
-  const wrongs = list.map((qi,i)=>[qi,picks[i]]).filter(([qi,p]) => p !== DATA[subj][qi].a);
+  lastCur = partial ? cur : null;
+  const wrongs = done.filter(([qi,p]) => p !== DATA[subj][qi].a);
   lastWrong = {subj, name: cur.name.replace(/ 錯題重測$/, ""), list: wrongs.map(w => w[0]).sort((a,b)=>a-b)};  // 錯題一律照題號順序
   lastRun = {id: cur.id, name: cur.name, subj, list: cur.orig || list};
   // 成績卡：測驗時間、正確率圓圈、答對／答錯長條、這科有星題進度（＋這回新拿到星的題數）
@@ -319,7 +346,7 @@ function result(){
   const cheer = pct === 100 ? "全對，太厲害了！" : pct >= 80 ? "很棒，繼續保持！" : pct >= 60 ? "繼續加油！" : "多刷幾次就會了！";
   const barRow = (icon, cls, val, max, extra) =>
     `<div class="rrow"><span class="ri ${cls}">${icon}</span><div class="rb"><div class="rn">${val}${max ? " / " + max : ""}</div><div class="rt"><i class="${cls}" style="width:${Math.max(1, (val / (max || n)) * 100)}%"></i></div></div><span class="rx">${extra || ""}</span></div>`;
-  let h = `<div class="rhead"><div class="rname">${esc(cur.name)}</div><div class="rtime">測驗時間 ${tm}</div></div>`;
+  let h = `<div class="rhead"><div class="rname">${esc(cur.name)}${partial ? `（做了 ${n} / ${cur.list.length} 題）` : ""}</div><div class="rtime">測驗時間 ${tm}</div></div>`;
   h += `<div class="rcard"><div class="ring"><small>正確率</small><b>${pct}</b><em>%</em></div><div class="cheer">${cheer}</div>`;
   h += barRow("○", "o", right, 0) + barRow("✕", "x", n - right, 0) + barRow("★", "s", starred, total, cur.newStar ? "+" + cur.newStar : "");
   h += `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科答對過的題數</div></div>`;
@@ -336,11 +363,11 @@ function result(){
   $("app").innerHTML = h;
   $("footIn").innerHTML = `<button class="btn ghost" onclick="home()">返回</button>`
     + `<button class="btn" ${wrongs.length ? "" : "disabled"} onclick="retryWrong()">錯誤複習</button>`
-    + `<button class="btn" onclick="retryAll()">再次測驗</button>`;
+    + (partial ? `<button class="btn" onclick="resume()">繼續作答</button>` : `<button class="btn" onclick="retryAll()">再次測驗</button>`);
   $("foot").classList.remove("ans");
   window.scrollTo(0,0);
 }
-let lastWrong = null, lastRun = null;
+let lastWrong = null, lastRun = null, lastCur = null;
 function retryAll(){
   const r = lastRun;
   begin(r.id, r.name, r.subj, r.id.startsWith("x|r|") ? shuffle(r.list.slice()) : r.list);  // 照題號順序；只有「隨機」那種才重新打亂
