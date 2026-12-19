@@ -28,7 +28,18 @@ h2{font-size:18px;margin:24px 0 8px}
 .btn:disabled{opacity:.4}
 .top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .top .back{border:0;background:none;color:var(--pri);font:inherit;padding:6px 0;cursor:pointer}
-.top .pos{margin-left:auto;color:var(--sub);font-size:14px}
+.top .pos{margin-left:auto;color:var(--pri);font:inherit;font-size:14px;font-weight:700;border:1px solid var(--pri2);background:#fff;border-radius:999px;padding:4px 12px;cursor:pointer;flex:none}
+/* 題號跳轉：點右上角題號打開，綠＝答對、紅＝答錯、白＝還沒做 */
+.jump{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.jump .pan{background:var(--card);width:100%;max-width:760px;max-height:75vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 24px}
+.jhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;color:var(--pri)}
+.jhd button{border:1px solid var(--pri2);background:#fff;color:var(--pri);border-radius:999px;padding:4px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
+.jgrid button{padding:10px 0;border:1.5px solid var(--line);border-radius:10px;background:#fff;font:inherit;font-size:15px;color:inherit;cursor:pointer}
+.jgrid button.ok{border-color:var(--ok);background:var(--okbg)}
+.jgrid button.ng{border-color:var(--ng);background:var(--ngbg)}
+.jgrid button.cur{border-color:var(--pri);background:var(--pri);color:#fff;font-weight:700}
+@media (min-width:700px){ .jhd,.jhd button{font-size:22px} .jgrid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:10px} .jgrid button{font-size:22px;padding:14px 0} }
 .top .tg{border:1px solid var(--pri2);background:#fff;color:var(--pri);border-radius:999px;padding:4px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;flex:none}
 .top .tg.on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
@@ -326,7 +337,7 @@ function showQ(){
   const answered = cur.picks[i] != null, peek = !answered && cur.peek;
   let h = `<div class="top"><button class="back" onclick="leave()">‹ 回目錄</button>`;
   if (!cur.view) h += `<button class="tg ${cur.peek?'on':''}" onclick="togglePeek()">${cur.peek?'收起答案':'看答案'}</button><button class="tg" onclick="finish()">交卷</button>`;
-  h += `<span class="pos">${i+1} / ${list.length}</span></div>`;
+  h += `<button class="pos" onclick="openJump()">${i+1} / ${list.length} ▾</button></div>`;
   h += `<div class="bar"><i style="width:${(i)/list.length*100}%"></i></div>`;
   const hv = isHeart(subj, list[i]);
   h += `<div class="card"><div class="qhead"><div class="qno">${starHtml(getCnt(subj, list[i]))}${esc(cur.name)}・原題號 ${esc(q.n)}</div><button class="heart ${hv?'on':''}" onclick="toggleHeart()" aria-label="愛心">${hv?'♥':'♡'}</button></div><div class="q">${esc(q.q)}</div></div>`;
@@ -363,6 +374,20 @@ function pick(k){
 // 上一題／下一題按鈕固定在畫面底部；作答、重做時畫面不動，只有換題才回到最上面
 function next(){ if (cur.i < cur.list.length - 1) { cur.i++; showQ(); window.scrollTo(0,0); } else result(); }
 function prev(){ if (cur.i > 0) { cur.i--; showQ(); window.scrollTo(0,0); } }
+// 題號跳轉：不用作答也能直接跳到任何一題（往後先看後面的題目）
+function closeJump(){ const j = document.querySelector(".jump"); if (j) j.remove(); }
+function openJump(){
+  closeJump();
+  const {subj, list, picks, i} = cur;
+  let h = `<div class="jump" onclick="if(event.target===this)closeJump()"><div class="pan"><div class="jhd"><b>跳到第幾題</b><button onclick="closeJump()">關閉</button></div><div class="jgrid">`;
+  list.forEach((qi, k) => {
+    const p = picks[k], c = k === i ? "cur" : p == null ? "" : p === DATA[subj][qi].a ? "ok" : "ng";
+    h += `<button class="${c}" onclick="jumpTo(${k})">${k+1}</button>`;
+  });
+  document.body.insertAdjacentHTML("beforeend", h + `</div></div></div>`);
+  const c = document.querySelector(".jgrid .cur"); if (c) c.scrollIntoView({block: "center"});
+}
+function jumpTo(k){ closeJump(); cur.i = k; showQ(); window.scrollTo(0,0); }
 // 回到做過的題目重新作答：清掉這題的作答（愛心、星星照舊），成績以最後一次為準
 function redo(){ cur.picks[cur.i] = null; if (!cur.id.startsWith("x|")) { st.prog[cur.id] = {list: cur.list, picks: cur.picks}; save(); } showQ(); }
 function leave(){ home(); }
