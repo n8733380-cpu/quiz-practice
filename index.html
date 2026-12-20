@@ -141,7 +141,7 @@ function normalize(s){
   // 愛心＝自己要重刷的題目：答錯自動加、答對不會拿掉，只有自己點才拿掉（舊版錯題本併進來）
   if (!s.heart) { s.heart = s.wrong || {}; }
   delete s.wrong;
-  // 熟練度：每題答對次數（最多 5），答錯不扣
+  // 熟練度：每題連續答對次數（最多 5），答錯歸零
   s.cnt = s.cnt || {};
   s.t = s.t || 0;  // 最後修改時間，雲端同步用來判斷哪邊比較新
   return s;
@@ -150,6 +150,8 @@ let st = normalize(JSON.parse(localStorage.getItem(KEY) || '{}'));
 const MAXSTAR = 5;
 function getCnt(subj, qi){ return (st.cnt[subj] && st.cnt[subj][qi]) || 0; }
 function starHtml(n){ return `<div class="stars"><b>${"★".repeat(n)}</b>${"☆".repeat(MAXSTAR-n)}</div>`; }
+// 一回的熟練度％＝這回所有題目的星星總數 ÷（題數 × 5）
+function roundPct(subj, from, to){ let s = 0; for (let k = from; k <= to; k++) s += getCnt(subj, k); return Math.round(s / ((to - from + 1) * MAXSTAR) * 100); }
 const save = () => { st.t = Date.now(); localStorage.setItem(KEY, JSON.stringify(st)); schedulePush(); };
 
 // ── 雲端同步（Firebase）：手機、平板輸入同一個同步名稱就共用紀錄 ──
@@ -241,7 +243,7 @@ function home(){
       const best = st.best[id], prog = st.prog[id];
       let tag = `第 ${from}～${to} 題`;
       if (prog && prog.picks.length < prog.list.length) tag = `做到第 ${prog.picks.length+1} 題`;
-      else if (best != null) tag = `最高 ${best} / ${to-from+1}`;
+      else { const pc = roundPct(subj, from-1, to-1); if (best != null || pc > 0) tag = `熟練度 ★${pc}%`; }
       h += `<button class="round ${best!=null?'done':''}" onclick="startRound('${subj}',${r})"><b>第 ${r+1} 回</b><span>${tag}</span></button>`;
     }
     h += `</div>`;
@@ -351,7 +353,7 @@ function showQ(){
 function pick(k){
   const {subj, list, i} = cur, q = DATA[subj][list[i]];
   cur.picks[i] = k;
-  if (k !== q.a) setHeart(subj, list[i], true);
+  if (k !== q.a) { setHeart(subj, list[i], true); if (st.cnt[subj]) delete st.cnt[subj][list[i]]; }  // 答錯：星星歸零
   else { if (!getCnt(subj, list[i])) cur.newStar++; st.cnt[subj] = st.cnt[subj] || {}; st.cnt[subj][list[i]] = Math.min(MAXSTAR, getCnt(subj, list[i]) + 1); }
   if (!cur.id.startsWith("x|")) st.prog[cur.id] = {list: cur.list, picks: cur.picks};
   save(); showQ();
@@ -403,7 +405,7 @@ function result(partial){
   let h = `<div class="rhead"><div class="rname">${esc(cur.name)}${partial ? `（做了 ${n} / ${cur.list.length} 題）` : ""}</div><div class="rtime">測驗時間 ${tm}</div></div>`;
   h += `<div class="rcard"><div class="ring"><small>正確率</small><b>${pct}</b><em>%</em></div><div class="cheer">${cheer}</div>`;
   h += barRow("○", "o", right, 0) + barRow("✕", "x", n - right, 0) + barRow("★", "s", starred, total, cur.newStar ? "+" + cur.newStar : "");
-  h += `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科答對過的題數</div></div>`;
+  h += `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科目前有星的題數（答錯會歸零）</div></div>`;
   if (wrongs.length) {
     h += `<h2>答錯的題目（${wrongs.length}）</h2>`;
     for (const [qi, p] of wrongs) {
