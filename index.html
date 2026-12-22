@@ -389,7 +389,9 @@ function result(partial){
   // 做完看成績只列還沒交過的題目（之前交卷看過的不重複列），最高分照整回算
   const sub = cur.sub || [];
   const all = cur.list.map((qi, i) => [qi, picks[i], i]);
-  const done = all.filter(([qi, p, i]) => !sub[i] && (!partial || p != null));
+  // 沒作答的題目不算錯、不列出（例如跳題直接做後半段），只在成績卡註明幾題沒作答
+  const done = all.filter(([qi, p, i]) => !sub[i] && p != null);
+  const skipped = all.filter(([qi, p, i]) => !sub[i] && p == null).length;
   const list = done.map(d => d[0]);
   const right = done.filter(([qi, p]) => p === DATA[subj][qi].a).length;
   const fullRight = all.filter(([qi, p]) => p === DATA[subj][qi].a).length;
@@ -418,6 +420,7 @@ function result(partial){
   h += barRow("○", "o", right, 0) + barRow("✕", "x", n - right, 0) + barRow("★", "s", starred, total, cur.newStar ? "+" + cur.newStar : "");
   h += `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科目前有星的題數（答錯會歸零）</div>`;
   if (hadSub || partial) h += `<div class="small sub" style="text-align:center;margin-top:4px">這回目前總共答對 ${fullRight} / ${cur.list.length}</div>`;
+  if (skipped && !partial) h += `<div class="small sub" style="text-align:center;margin-top:4px">另有 ${skipped} 題沒作答（不算錯）</div>`;
   h += `</div>`;
   if (wrongs.length) {
     h += `<h2>答錯的題目（${wrongs.length}）</h2>`;
