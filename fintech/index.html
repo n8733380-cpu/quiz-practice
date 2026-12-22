@@ -305,10 +305,10 @@ function begin(id, name, subj, list, mode){
     window.scrollTo(0,0); return;
   }
   if (has && mode === "resume") {
-    cur = {id, name, subj, list: prog.list, picks: prog.picks, i: prog.picks.length};
+    cur = {id, name, subj, list: prog.list, picks: prog.picks, i: prog.picks.length, sub: prog.sub || []};
   } else {
     if (has) { delete st.prog[id]; save(); }  // 重來：清掉這回的進度（愛心、星星、最高分照舊）
-    cur = {id, name, subj, list, picks: [], i: 0};
+    cur = {id, name, subj, list, picks: [], i: 0, sub: []};
   }
   cur.t0 = Date.now(); cur.newStar = 0; cur.orig = list;
   showQ(); window.scrollTo(0,0);
@@ -330,8 +330,11 @@ function startView(subj, r){
   showQ(); window.scrollTo(0,0);
 }
 function togglePeek(){ cur.peek = !cur.peek; showQ(); }
-// 交卷：做到哪裡就算到哪裡，只算有作答的題目；一般回的進度留著，之後可以接著做
-function finish(){ if (!cur.picks.some(p => p != null)) { home(); return; } result(true); }
+// 交卷：做到哪裡就算到哪裡，只算有作答、而且還沒交過卷的題目；一般回的進度留著，之後可以接著做
+// sub[i]＝這題已經在之前的交卷列過，之後交卷、做完看成績都不再重複列
+function newDone(){ return cur.picks.some((p, i) => p != null && !(cur.sub || [])[i]); }
+function saveProg(){ if (!cur.id.startsWith("x|")) st.prog[cur.id] = {list: cur.list, picks: cur.picks, sub: cur.sub || []}; }
+function finish(){ if (!newDone()) { home(); return; } result(true); }
 function resume(){ cur = lastCur; showQ(); window.scrollTo(0,0); }
 
 function showQ(){
@@ -370,7 +373,7 @@ function pick(k){
   cur.picks[i] = k;
   if (k !== q.a) { setHeart(subj, list[i], true); if (st.cnt[subj]) delete st.cnt[subj][list[i]]; }  // 答錯：星星歸零
   else { if (!getCnt(subj, list[i])) cur.newStar++; st.cnt[subj] = st.cnt[subj] || {}; st.cnt[subj][list[i]] = Math.min(MAXSTAR, getCnt(subj, list[i]) + 1); }
-  if (!cur.id.startsWith("x|")) st.prog[cur.id] = {list: cur.list, picks: cur.picks};
+  saveProg();
   save(); showQ();
 }
 // 上一題／下一題按鈕固定在畫面底部；作答、重做時畫面不動，只有換題才回到最上面
@@ -391,17 +394,25 @@ function openJump(){
 }
 function jumpTo(k){ closeJump(); cur.i = k; showQ(); window.scrollTo(0,0); }
 // 回到做過的題目重新作答：清掉這題的作答（愛心、星星照舊），成績以最後一次為準
-function redo(){ cur.picks[cur.i] = null; if (!cur.id.startsWith("x|")) { st.prog[cur.id] = {list: cur.list, picks: cur.picks}; save(); } showQ(); }
+// 已交過卷的題目重做，算回「還沒交」，下次交卷會再列
+function redo(){ cur.picks[cur.i] = null; if (cur.sub) cur.sub[cur.i] = false; if (!cur.id.startsWith("x|")) { saveProg(); save(); } showQ(); }
 function leave(){ home(); }
 
 function result(partial){
   const {subj, picks} = cur;
-  // 交卷（partial）只算有作答的題目，不動最高分、進度留著
-  const done = cur.list.map((qi, i) => [qi, picks[i]]).filter(([qi, p]) => !partial || p != null);
+  // 交卷（partial）只算有作答、還沒交過的題目，不動最高分、進度留著；
+  // 做完看成績只列還沒交過的題目（之前交卷看過的不重複列），最高分照整回算
+  const sub = cur.sub || [];
+  const all = cur.list.map((qi, i) => [qi, picks[i], i]);
+  const done = all.filter(([qi, p, i]) => !sub[i] && (!partial || p != null));
   const list = done.map(d => d[0]);
   const right = done.filter(([qi, p]) => p === DATA[subj][qi].a).length;
-  if (!partial && !cur.id.startsWith("x|")) {
-    st.best[cur.id] = Math.max(st.best[cur.id] ?? 0, right);
+  const fullRight = all.filter(([qi, p]) => p === DATA[subj][qi].a).length;
+  const hadSub = sub.some(x => x);
+  if (partial) {
+    cur.sub = sub; for (const d of done) cur.sub[d[2]] = true; saveProg();
+  } else if (!cur.id.startsWith("x|")) {
+    st.best[cur.id] = Math.max(st.best[cur.id] ?? 0, fullRight);
     delete st.prog[cur.id];
   }
   save();
@@ -410,17 +421,19 @@ function result(partial){
   lastWrong = {subj, name: cur.name.replace(/ 錯題重測$/, ""), list: wrongs.map(w => w[0]).sort((a,b)=>a-b)};  // 錯題一律照題號順序
   lastRun = {id: cur.id, name: cur.name, subj, list: cur.orig || list};
   // 成績卡：測驗時間、正確率圓圈、答對／答錯長條、這科有星題進度（＋這回新拿到星的題數）
-  const n = list.length, pct = Math.round(right / n * 100);
+  const n = list.length, pct = n ? Math.round(right / n * 100) : 0;
   const sec = Math.round((Date.now() - (cur.t0 || Date.now())) / 1000);
   const tm = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`;
   const total = DATA[subj].length, starred = Object.keys(st.cnt[subj] || {}).length;
   const cheer = pct === 100 ? "全對，太厲害了！" : pct >= 80 ? "很棒，繼續保持！" : pct >= 60 ? "繼續加油！" : "多刷幾次就會了！";
   const barRow = (icon, cls, val, max, extra) =>
     `<div class="rrow"><span class="ri ${cls}">${icon}</span><div class="rb"><div class="rn">${val}${max ? " / " + max : ""}</div><div class="rt"><i class="${cls}" style="width:${Math.max(1, (val / (max || n)) * 100)}%"></i></div></div><span class="rx">${extra || ""}</span></div>`;
-  let h = `<div class="rhead"><div class="rname">${esc(cur.name)}${partial ? `（做了 ${n} / ${cur.list.length} 題）` : ""}</div><div class="rtime">測驗時間 ${tm}</div></div>`;
+  let h = `<div class="rhead"><div class="rname">${esc(cur.name)}${partial ? `（這次交 ${n} 題）` : hadSub ? `（上次交卷後的 ${n} 題）` : ""}</div><div class="rtime">測驗時間 ${tm}</div></div>`;
   h += `<div class="rcard"><div class="ring"><small>正確率</small><b>${pct}</b><em>%</em></div><div class="cheer">${cheer}</div>`;
   h += barRow("○", "o", right, 0) + barRow("✕", "x", n - right, 0) + barRow("★", "s", starred, total, cur.newStar ? "+" + cur.newStar : "");
-  h += `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科目前有星的題數（答錯會歸零）</div></div>`;
+  h += `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科目前有星的題數（答錯會歸零）</div>`;
+  if (hadSub || partial) h += `<div class="small sub" style="text-align:center;margin-top:4px">這回目前總共答對 ${fullRight} / ${cur.list.length}</div>`;
+  h += `</div>`;
   if (wrongs.length) {
     h += `<h2>答錯的題目（${wrongs.length}）</h2>`;
     for (const [qi, p] of wrongs) {
