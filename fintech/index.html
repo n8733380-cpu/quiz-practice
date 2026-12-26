@@ -278,6 +278,12 @@ function home(){
     }
     h += `</div>`;
     h += `<button class="btn ghost" ${w.length?'':'disabled'} onclick="startHeart('${subj}')">❤ 全部愛心題（${w.length} 題）</button>`;
+    const ow = openWrongs(subj);
+    if (ow.length) {
+      h += `<div class="hrow"><span class="hlab">✎ 錯題複習沒做完</span>`;
+      ow.forEach((id, k) => { const p = st.prog[id]; h += `<button class="hchip" onclick="openWrong('${subj}',${k})">${esc(p.name.replace(subj + " ", "").replace(/ 錯題重測$/, ""))}　${p.picks.filter(x => x != null).length} / ${p.list.length}</button>`; });
+      h += `</div>`;
+    }
     // 一鍵清除愛心：整科全部、或單回
     h += `<div class="hrow"><span class="hlab">🗑 清除愛心</span><button class="hchip" ${w.length?'':'disabled'} onclick="clearHearts('${subj}')">全部 ♥${w.length}</button>`;
     for (let r = 0; r < rounds(subj); r++) {
@@ -294,8 +300,11 @@ function home(){
 // 這回有做到一半的進度：先讓她選「接著做」或「從第 1 題重來」
 let pend = null;
 function beginPend(mode){ const p = pend; pend = null; begin(p.id, p.name, p.subj, p.list, mode); }
-// 會留進度的：各回、愛心題、隨機題；錯題重測和看答案不留
-function keepsProg(id){ return !id.startsWith("x|w|") && !id.startsWith("x|v|"); }
+// 會留進度的：各回、愛心題、隨機題、錯題重測；看答案不留
+function keepsProg(id){ return !id.startsWith("x|v|"); }
+// 錯題重測沒做完的：目錄上列出來，點了接著做
+function openWrongs(subj){ return Object.keys(st.prog).filter(id => id.startsWith("x|w|" + subj + "|") && st.prog[id].list.some((_, k) => st.prog[id].picks[k] == null || !(st.prog[id].sub || [])[k])); }
+function openWrong(subj, k){ const id = openWrongs(subj)[k], p = st.prog[id]; if (p) begin(id, p.name, subj, p.list); }
 // 還沒做完＝有作答過，而且還有題目沒作答或沒交卷
 function unfinished(p){ return !!p && p.picks.some(x => x != null) && p.list.some((_, k) => p.picks[k] == null || !(p.sub || [])[k]); }
 // 接著做的位置：最後作答的下一題；最後一題已經做過就找第一題沒作答的，都做了就停在最後一題
@@ -322,6 +331,7 @@ function begin(id, name, subj, list, mode){
   } else {
     if (has) { delete st.prog[id]; save(); }  // 重來：清掉這回的進度（愛心、星星、最高分照舊）
     cur = {id, name, subj, list, picks: [], i: 0, sub: []};
+    if (has && id.startsWith("x|w|")) { saveProg(); save(); }  // 錯題重來：題目清單要留著，不然離開就找不回來
   }
   cur.t0 = Date.now(); cur.newStar = 0; cur.orig = cur.list;
   showQ(); window.scrollTo(0,0);
@@ -346,7 +356,7 @@ function togglePeek(){ cur.peek = !cur.peek; showQ(); }
 // 交卷：做到哪裡就算到哪裡，只算有作答、而且還沒交過卷的題目；一般回的進度留著，之後可以接著做
 // sub[i]＝這題已經在之前的交卷列過，之後交卷、做完看成績都不再重複列
 function newDone(){ return cur.picks.some((p, i) => p != null && !(cur.sub || [])[i]); }
-function saveProg(){ if (keepsProg(cur.id)) st.prog[cur.id] = {list: cur.list, picks: cur.picks, sub: cur.sub || []}; }
+function saveProg(){ if (keepsProg(cur.id)) st.prog[cur.id] = {list: cur.list, picks: cur.picks, sub: cur.sub || [], ...(cur.id.startsWith("x|w|") ? {name: cur.name} : {})}; }
 function finish(){ if (!newDone()) { home(); return; } result(true); }
 function resume(){ cur = lastCur; showQ(); window.scrollTo(0,0); }
 
@@ -474,7 +484,11 @@ function retryAll(){
 }
 function retryWrong(){
   const w = lastWrong;
-  begin("x|w|"+w.subj, `${w.name} 錯題重測`, w.subj, w.list.slice());
+  const id = "x|w|"+w.subj+"|"+w.name, p = st.prog[id];
+  // 同一批錯題做到一半就問要不要接著做；錯題跟上次不一樣就直接做新的這批
+  const same = p && p.list.join() === w.list.join();
+  if (p && !same) delete st.prog[id];
+  begin(id, `${w.name} 錯題重測`, w.subj, w.list.slice());
 }
 function resetAll(){
   const msg = syncName ? "要清除全部作答紀錄（有同步的其他裝置也會一起清掉），請輸入「清除」" : "要清除全部作答紀錄，請輸入「清除」";
