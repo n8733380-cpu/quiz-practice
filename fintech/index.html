@@ -161,7 +161,8 @@ function normalize(s){
 let st = normalize(JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLDKEY) || '{}'));
 const MAXSTAR = 5;
 function getCnt(subj, qi){ return (st.cnt[subj] && st.cnt[subj][qi]) || 0; }
-function starHtml(n){ return `<div class="stars"><b>${"★".repeat(n)}</b>${"☆".repeat(MAXSTAR-n)}</div>`; }
+const SHOW_STAR = false;  // 熟練度（星星）不顯示；次數照舊在背後記，改 true 就全部回來
+function starHtml(n){ return !SHOW_STAR ? "" : `<div class="stars"><b>${"★".repeat(n)}</b>${"☆".repeat(MAXSTAR-n)}</div>`; }
 // 一回的熟練度％＝這回所有題目的星星總數 ÷（題數 × 5）
 function roundPct(subj, from, to){ let s = 0; for (let k = from; k <= to; k++) s += getCnt(subj, k); return Math.round(s / ((to - from + 1) * MAXSTAR) * 100); }
 const save = () => { st.t = Date.now(); localStorage.setItem(KEY, JSON.stringify(st)); schedulePush(); };
@@ -245,7 +246,7 @@ function toggleHeartAt(subj, qi, el){ const on = !isHeart(subj, qi); setHeart(su
 function home(){
   cur = null; $("foot").style.display = "none";
   let h = `<h1>${esc(TITLE)}</h1><div class="sub">每 ${PER} 題一回</div>`;
-  if (st.note) h += `<div class="card small sub"><div class="row"><span>題目順序改過了：愛心和星星都跟著題目搬過來，各回最高分和做到一半的進度歸零。</span><button class="link" onclick="st.note=0;save();home()">知道了</button></div></div>`;
+  if (st.note) h += `<div class="card small sub"><div class="row"><span>題目順序改過了：愛心都跟著題目搬過來，各回最高分和做到一半的進度歸零。</span><button class="link" onclick="st.note=0;save();home()">知道了</button></div></div>`;
   h += syncName
     ? `<div class="card small sub"><div class="row"><span>☁ 同步名稱：<b>${esc(syncName)}</b></span><button class="link" onclick="setSync()">更改</button></div><div id="syncst">${esc(syncMsg)}</div></div>`
     : `<div class="card small sub"><div class="row"><span>作答紀錄目前只存在這台。手機和平板都按「設定同步」、輸入同一個名稱，紀錄就會互通。</span><button class="link" onclick="setSync()">設定同步</button></div><div id="syncst">${esc(syncMsg)}</div></div>`;
@@ -254,14 +255,15 @@ function home(){
     h += `<h2>${esc(subj)}<span class="sub">　共 ${qs.length} 題（第 8 屆起照順序，重複題只留第一次出現）</span></h2>`;
     let full = 0, some = 0;
     for (let k = 0; k < qs.length; k++) { const c = getCnt(subj, k); if (c >= MAXSTAR) full++; else if (c > 0) some++; }
-    h += `<div class="mast">熟練度：★5 集滿 ${full} 題｜有星還沒滿 ${some} 題｜沒星 ${qs.length-full-some} 題</div><div class="grid">`;
+    if (SHOW_STAR) h += `<div class="mast">熟練度：★5 集滿 ${full} 題｜有星還沒滿 ${some} 題｜沒星 ${qs.length-full-some} 題</div>`;
+    h += `<div class="grid">`;
     for (let r = 0; r < rounds(subj); r++) {
       const id = subj + "|" + r, from = r*PER+1, to = Math.min((r+1)*PER, qs.length);
       const best = st.best[id], prog = st.prog[id];
       const nm = s => s.replace(/^第(\d+)屆第(\d+)題$/, "第$1屆$2");
       let tag = `${nm(qs[from-1].n)}～${nm(qs[to-1].n)}`;
       if (prog && prog.picks.length < prog.list.length) tag += `<br>做到第 ${prog.picks.length+1} 題`;
-      else { const pc = roundPct(subj, from-1, to-1); if (best != null || pc > 0) tag += `<br>熟練度 ★${pc}%`; }
+      else if (SHOW_STAR) { const pc = roundPct(subj, from-1, to-1); if (best != null || pc > 0) tag += `<br>熟練度 ★${pc}%`; }
       h += `<button class="round ${best!=null?'done':''}" onclick="startRound('${subj}',${r})"><b>第 ${r+1} 回</b><span>${tag}</span></button>`;
     }
     h += `</div>`;
@@ -455,8 +457,8 @@ function result(partial){
     `<div class="rrow"><span class="ri ${cls}">${icon}</span><div class="rb"><div class="rn">${val}${max ? " / " + max : ""}</div><div class="rt"><i class="${cls}" style="width:${Math.max(1, (val / (max || n)) * 100)}%"></i></div></div><span class="rx">${extra || ""}</span></div>`;
   let h = `<div class="rhead"><div class="rname">${esc(cur.name)}${partial ? `（這次交 ${n} 題）` : hadSub ? `（上次交卷後的 ${n} 題）` : ""}</div><div class="rtime">測驗時間 ${tm}</div></div>`;
   h += `<div class="rcard"><div class="ring"><small>正確率</small><b>${pct}</b><em>%</em></div><div class="cheer">${cheer}</div>`;
-  h += barRow("○", "o", right, 0) + barRow("✕", "x", n - right, 0) + barRow("★", "s", starred, total, cur.newStar ? "+" + cur.newStar : "");
-  h += `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科目前有星的題數（答錯會歸零）</div>`;
+  h += barRow("○", "o", right, 0) + barRow("✕", "x", n - right, 0);
+  if (SHOW_STAR) h += barRow("★", "s", starred, total, cur.newStar ? "+" + cur.newStar : "") + `<div class="small sub" style="text-align:center;margin-top:6px">★ 這科目前有星的題數（答錯會歸零）</div>`;
   if (hadSub || partial) h += `<div class="small sub" style="text-align:center;margin-top:4px">這回目前總共答對 ${fullRight} / ${cur.list.length}</div>`;
   if (skipped && !partial) h += `<div class="small sub" style="text-align:center;margin-top:4px">另有 ${skipped} 題沒作答（不算錯）</div>`;
   h += `</div>`;
