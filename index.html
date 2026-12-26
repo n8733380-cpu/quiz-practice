@@ -222,6 +222,9 @@ function clearHearts(subj, r){
   if (!del.length) return;
   if (!confirm(`確定要清除「${subj} ${r == null ? '全部' : '第 ' + (r+1) + ' 回'}」的 ${del.length} 題愛心？`)) return;
   for (const qi of del) setHeart(subj, qi, false);
+  // 愛心清掉了，那份愛心題做到一半的進度也一起清
+  if (r == null) { delete st.prog["x|h|"+subj]; for (let k = 0; k < rounds(subj); k++) delete st.prog["x|hr|"+subj+"|"+k]; }
+  else delete st.prog["x|hr|"+subj+"|"+r];
   save(); const y = window.scrollY; home(); window.scrollTo(0, y);
 }
 function toggleHeartAt(subj, qi, el){ const on = !isHeart(subj, qi); setHeart(subj, qi, on); save(); el.classList.toggle("on", on); el.textContent = on ? "♥" : "♡"; }
@@ -276,26 +279,36 @@ function home(){
 // 這回有做到一半的進度：先讓她選「接著做」或「從第 1 題重來」
 let pend = null;
 function beginPend(mode){ const p = pend; pend = null; begin(p.id, p.name, p.subj, p.list, mode); }
+// 會留進度的：各回、愛心題、隨機題；錯題重測和看答案不留
+function keepsProg(id){ return !id.startsWith("x|w|") && !id.startsWith("x|v|"); }
+// 還沒做完＝有作答過，而且還有題目沒作答或沒交卷
+function unfinished(p){ return !!p && p.picks.some(x => x != null) && p.list.some((_, k) => p.picks[k] == null || !(p.sub || [])[k]); }
+// 接著做的位置：最後作答的下一題；最後一題已經做過就找第一題沒作答的，都做了就停在最後一題
+function resumeAt(p){
+  if (p.picks.length < p.list.length) return p.picks.length;
+  const k = p.list.findIndex((_, j) => p.picks[j] == null);
+  return k < 0 ? p.list.length - 1 : k;
+}
 function begin(id, name, subj, list, mode){
   const prog = st.prog[id];
-  const has = prog && prog.picks.length > 0 && prog.picks.length < prog.list.length && !id.startsWith("x|");
+  const has = keepsProg(id) && unfinished(prog);
   if (has && !mode) {
     pend = {id, name, subj, list};
-    const at = prog.picks.length + 1, done = prog.picks.filter(p => p != null).length;
+    const at = resumeAt(prog) + 1, done = prog.picks.filter(p => p != null).length;
     cur = null; $("foot").style.display = "none";
     $("app").innerHTML = `<div class="top"><button class="back" onclick="home()">‹ 回目錄</button></div>`
-      + `<div class="card"><h2 style="margin-top:0">${esc(name)}</h2><div class="sub">上次做到第 ${at} 題（已作答 ${done} 題）</div>`
+      + `<div class="card"><h2 style="margin-top:0">${esc(name)}</h2><div class="sub">上次做到第 ${at} 題（共 ${prog.list.length} 題，已作答 ${done} 題）</div>`
       + `<button class="btn" onclick="beginPend('resume')">接著做（從第 ${at} 題）</button>`
       + `<button class="btn ghost" onclick="beginPend('fresh')">從第 1 題重來</button></div>`;
     window.scrollTo(0,0); return;
   }
   if (has && mode === "resume") {
-    cur = {id, name, subj, list: prog.list, picks: prog.picks, i: prog.picks.length, sub: prog.sub || []};
+    cur = {id, name, subj, list: prog.list, picks: prog.picks, i: resumeAt(prog), sub: prog.sub || []};
   } else {
     if (has) { delete st.prog[id]; save(); }  // 重來：清掉這回的進度（愛心、星星、最高分照舊）
     cur = {id, name, subj, list, picks: [], i: 0, sub: []};
   }
-  cur.t0 = Date.now(); cur.newStar = 0; cur.orig = list;
+  cur.t0 = Date.now(); cur.newStar = 0; cur.orig = cur.list;
   showQ(); window.scrollTo(0,0);
 }
 function startRound(subj, r){
@@ -318,7 +331,7 @@ function togglePeek(){ cur.peek = !cur.peek; showQ(); }
 // 交卷：做到哪裡就算到哪裡，只算有作答、而且還沒交過卷的題目；一般回的進度留著，之後可以接著做
 // sub[i]＝這題已經在之前的交卷列過，之後交卷、做完看成績都不再重複列
 function newDone(){ return cur.picks.some((p, i) => p != null && !(cur.sub || [])[i]); }
-function saveProg(){ if (!cur.id.startsWith("x|")) st.prog[cur.id] = {list: cur.list, picks: cur.picks, sub: cur.sub || []}; }
+function saveProg(){ if (keepsProg(cur.id)) st.prog[cur.id] = {list: cur.list, picks: cur.picks, sub: cur.sub || []}; }
 function finish(){ if (!newDone()) { home(); return; } result(true); }
 function resume(){ cur = lastCur; showQ(); window.scrollTo(0,0); }
 
@@ -380,7 +393,7 @@ function openJump(){
 function jumpTo(k){ closeJump(); cur.i = k; showQ(); window.scrollTo(0,0); }
 // 回到做過的題目重新作答：清掉這題的作答（愛心、星星照舊），成績以最後一次為準
 // 已交過卷的題目重做，算回「還沒交」，下次交卷會再列
-function redo(){ cur.picks[cur.i] = null; if (cur.sub) cur.sub[cur.i] = false; if (!cur.id.startsWith("x|")) { saveProg(); save(); } showQ(); }
+function redo(){ cur.picks[cur.i] = null; if (cur.sub) cur.sub[cur.i] = false; if (keepsProg(cur.id)) { saveProg(); save(); } showQ(); }
 function leave(){ home(); }
 
 function result(partial){
@@ -398,8 +411,8 @@ function result(partial){
   const hadSub = sub.some(x => x);
   if (partial) {
     cur.sub = sub; for (const d of done) cur.sub[d[2]] = true; saveProg();
-  } else if (!cur.id.startsWith("x|")) {
-    st.best[cur.id] = Math.max(st.best[cur.id] ?? 0, fullRight);
+  } else {
+    if (!cur.id.startsWith("x|")) st.best[cur.id] = Math.max(st.best[cur.id] ?? 0, fullRight);  // 愛心題、隨機題不記最高分
     delete st.prog[cur.id];
   }
   save();
